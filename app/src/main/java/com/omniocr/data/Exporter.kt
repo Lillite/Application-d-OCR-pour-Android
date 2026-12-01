@@ -16,6 +16,8 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 
 enum class ExportFormat(val label: String, val ext: String, val mime: String) {
+    SRT("Sous-titres SRT (horodatés)", "srt", "application/x-subrip"),
+    VTT("Sous-titres WebVTT", "vtt", "text/vtt"),
     TXT("Texte (.txt)", "txt", "text/plain"),
     MD("Markdown (.md)", "md", "text/markdown"),
     PDF("PDF consultable (image + texte)", "pdf", "application/pdf"),
@@ -33,7 +35,9 @@ class Exporter(private val context: Context, private val history: HistoryReposit
         val safe = doc.title.replace(Regex("[^\\p{L}\\p{N}_ -]"), "_").take(60).ifBlank { "ocr" }
         val f = File(dir, "$safe.${format.ext}")
         when (format) {
-            ExportFormat.TXT -> f.writeText(doc.fullText)
+            ExportFormat.TXT -> f.writeText(if (doc.isVideo) videoText(doc) else doc.fullText)
+            ExportFormat.SRT -> f.writeText(subtitles(doc, vtt = false))
+            ExportFormat.VTT -> f.writeText(subtitles(doc, vtt = true))
             ExportFormat.MD -> f.writeText(markdown(doc))
             ExportFormat.JSON -> f.writeText(json.encodeToString(OcrDocument.serializer(), doc))
             ExportFormat.CSV -> f.writeText(csv(doc))
@@ -41,6 +45,33 @@ class Exporter(private val context: Context, private val history: HistoryReposit
             ExportFormat.DOCX -> docx(doc, f)
         }
         return f
+    }
+
+    private fun subtitles(doc: OcrDocument, vtt: Boolean) = buildString {
+        fun ts(ms: Long): String {
+            val h = ms / 3_600_000; val m = ms / 60_000 % 60; val sec = ms / 1000 % 60; val milli = ms % 1000
+            return "%02d:%02d:%02d%s%03d".format(h, m, sec, if (vtt) "." else ",", milli)
+        }
+        if (vtt) append("WEBVTT\n\n")
+        var n = 1
+        doc.pages.filter { it.text.isNotBlank() }.forEachIndexed { i, p ->
+            val start = p.startMs ?: (i * 3000L)
+            val end = (p.endMs ?: (start + 2000)).coerceAtLeast(start + 500)
+            append(n++).append('\n').append(ts(start)).append(" --> ").append(ts(end)).append('\n')
+            append(p.text.trim().lines().filter { it.isNotBlank() }.joinToString("\n")).append("\n\n")
+        }
+    }
+
+    /** Plain text of a video, without the repetitions (same line shown several times). */
+    private fun videoText(doc: OcrDocument): String {
+        val seen = ArrayList<String>()
+        val out = StringBuilder()
+        for (p in doc.pages) for (line in p.text.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
+            val key = line.lowercase().filter { it.isLetterOrDigit() }
+            if (key.isEmpty() || seen.takeLast(60).any { com.omniocr.ocr.Fusion.normDist(it, key) < 0.2f }) continue
+            seen += key; out.append(line).append('\n')
+        }
+        return out.toString()
     }
 
     private fun markdown(doc: OcrDocument) = buildString {

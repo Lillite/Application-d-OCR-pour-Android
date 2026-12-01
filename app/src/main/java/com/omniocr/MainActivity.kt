@@ -23,6 +23,7 @@ import com.omniocr.ui.JobOverlay
 import com.omniocr.ui.OmniTheme
 import com.omniocr.ui.ResultScreen
 import com.omniocr.ui.SettingsScreen
+import com.omniocr.ui.VideoScreen
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -41,16 +42,19 @@ class MainActivity : ComponentActivity() {
                         nav.navigate("result/$id") { popUpTo("home") }
                     }
                 }
+                LaunchedEffect(Unit) { vm.routes.collect { r -> nav.navigate(r) { launchSingleTop = true } } }
                 NavHost(nav, startDestination = if (startCamera) "camera" else "home") {
                     composable("home") {
                         HomeScreen(vm,
                             onCamera = { nav.navigate("camera") },
+                            onVideo = { nav.navigate("video") },
                             onHistory = { nav.navigate("history") },
                             onSettings = { nav.navigate("settings") },
                             onOpen = { nav.navigate("result/$it") })
                     }
                     composable("camera") { CameraScreen(vm, onBack = { if (!nav.popBackStack()) nav.navigate("home") }) }
                     composable("history") { HistoryScreen(vm, onBack = { nav.popBackStack() }, onOpen = { nav.navigate("result/$it") }) }
+                    composable("video") { VideoScreen(vm, onBack = { if (!nav.popBackStack()) nav.navigate("home") }, onOpen = { nav.navigate("result/$it") }) }
                     composable("settings") { SettingsScreen(vm, onBack = { nav.popBackStack() }) }
                     composable("result/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
                         ResultScreen(vm, e.arguments?.getString("id") ?: "", onBack = { if (!nav.popBackStack()) nav.navigate("home") })
@@ -69,6 +73,9 @@ class MainActivity : ComponentActivity() {
     /** "Share to OmniOCR" from any app (images, screenshots, PDFs). */
     private fun handleIntent(intent: Intent?) {
         intent ?: return
+        intent.getStringExtra(EXTRA_DOC)?.let { id ->
+            com.omniocr.video.VideoJobs.acknowledge(); vm.navigate("result/$id"); return
+        }
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(
                 if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -80,8 +87,15 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             else -> emptyList()
         }
-        if (uris.isNotEmpty()) vm.processUris(uris)
+        if (uris.isEmpty()) return
+        val videos = uris.filter { (contentResolver.getType(it) ?: intent.type ?: "").startsWith("video/") }
+        if (videos.isNotEmpty()) {
+            vm.pendingVideo.value = videos.first(); vm.navigate("video")
+        } else vm.processUris(uris)
     }
 
-    companion object { const val EXTRA_CAMERA = "open_camera" }
+    companion object {
+        const val EXTRA_CAMERA = "open_camera"
+        const val EXTRA_DOC = "open_doc"
+    }
 }

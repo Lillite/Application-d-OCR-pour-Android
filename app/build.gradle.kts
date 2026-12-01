@@ -16,8 +16,8 @@ android {
         applicationId = "com.omniocr"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         // OnePlus 15 (Snapdragon 8 Elite Gen 5) = arm64-v8a only → much smaller APK.
         ndk { abiFilters += listOf("arm64-v8a") }
     }

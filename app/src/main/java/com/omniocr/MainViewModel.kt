@@ -51,6 +51,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _openDoc = Channel<String>(Channel.BUFFERED)
     val openDoc = _openDoc.receiveAsFlow()
 
+    /** Video shared from another app, waiting for the video setup screen. */
+    val pendingVideo = MutableStateFlow<Uri?>(null)
+    private val _routes = Channel<String>(Channel.BUFFERED)
+    val routes = _routes.receiveAsFlow()
+    fun navigate(route: String) { _routes.trySend(route) }
+
     init {
         viewModelScope.launch {
             history.load()
@@ -168,6 +174,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val pages = doc.pages.toMutableList()
         pages[pageIndex] = pages[pageIndex].copy(text = text)
         history.save(doc.copy(pages = pages))
+    }
+
+    fun deletePage(docId: String, pageIndex: Int) = viewModelScope.launch {
+        val doc = history.get(docId) ?: return@launch
+        history.save(doc.copy(pages = doc.pages.filterIndexed { i, _ -> i != pageIndex }))
     }
 
     fun rename(docId: String, title: String) = viewModelScope.launch {

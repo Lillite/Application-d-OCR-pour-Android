@@ -68,6 +68,7 @@ fun ResultScreen(vm: MainViewModel, docId: String, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
+    if (doc.isVideo) { VideoResultScreen(vm, doc, onBack); return }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var pageIdx by rememberSaveable(docId) { mutableIntStateOf(0) }

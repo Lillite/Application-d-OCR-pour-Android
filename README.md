@@ -17,6 +17,33 @@ propriétaires, optimisée pour les smartphones haut de gamme (testée pour OneP
 Le pipeline PaddleOCR (détection DBNet → orientation des lignes → reconnaissance SVTR + CTC) est
 réimplémenté nativement en Kotlin avec ONNX Runtime + OpenCV (CPU multi-cœurs, XNNPACK ou NNAPI).
 
+## OCR de vidéo (vieilles émissions, VHS, génériques, écrans d'ordinateur)
+
+Module conçu pour les sources très dégradées, avec export **SRT / WebVTT horodaté** :
+
+1. **Décodage matériel** séquentiel (MediaCodec), échantillonnage 2/4/8 images/s, zone ciblée
+   (sous-titres, haut, centre, image entière, personnalisée) avec aperçu, désentrelacement.
+2. **Pré-débruitage glissant** : chaque image est moyennée avec ses voisines montrant le même texte,
+   **alignées sur les traits du texte** (corrélation de phase sur top-hat → corrige le tremblement VHS
+   sans se faire piéger par un fond qui bouge).
+3. **Fusion temporelle** : à la fin de chaque sous-titre, toutes ses images sont alignées et moyennées
+   (bruit ÷ √N, le fond mobile devient flou, le texte reste net), puis lues à **3 échelles**.
+4. **Vote caractère par caractère** (ROVER) entre toutes les lectures, les lectures fusionnées pesant plus.
+5. **Correction par dictionnaire FR/EN** construit sur OpenSubtitles (élisions, accents perdus, 1 à 2
+   fautes), qui ne touche jamais un mot lu de façon concordante ni un nom propre.
+6. Suppression des images figées déjà lues, fusion des fragments, élimination des lectures parasites.
+7. Traitement dans un **service au premier plan** (continue écran éteint), notification de progression.
+
+Mesures sur une vidéo de test synthétique (SD entrelacée, bruit, tremblement, bavure chroma, compression) :
+
+| Source | Lecture image par image | OmniOCR vidéo |
+|---|---|---|
+| « Très mauvaise » (bruit σ=22, 360×288) | 1,4 % d'erreurs | **0 %** |
+| « Catastrophique » (bruit σ=38, 320×240), zone sous-titres | 26,8 % | **≈ 6 %** |
+| Terminal DOS vert sur noir, catastrophique | illisible | 2 caractères faux |
+
+Conseil : sur une source très bruitée, ciblez la zone (« Sous-titres ») plutôt que l'image entière.
+
 ## Fonctionnalités
 
 - **Caméra** avec texte en direct superposé (CameraX + ML Kit), flash, figer/copier, capture haute qualité
@@ -65,4 +92,5 @@ préférences privées de l'application.
 ## Licences des composants
 
 ML Kit (conditions Google), PaddleOCR / RapidOCR (Apache-2.0), ONNX Runtime (MIT), Tesseract (Apache-2.0),
-tesseract4android (Apache-2.0), OpenCV (Apache-2.0), CameraX / Jetpack (Apache-2.0).
+tesseract4android (Apache-2.0), OpenCV (Apache-2.0), CameraX / Jetpack (Apache-2.0),
+listes de fréquences FrequencyWords / OpenSubtitles (CC-BY-SA-4.0).

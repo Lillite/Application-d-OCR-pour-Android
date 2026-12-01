@@ -54,6 +54,11 @@ data class OcrPage(
     val language: String? = null,
     /** Optional markdown output (Claude engine). */
     val markdown: String? = null,
+    /** Video OCR: time span (ms) during which this text is on screen. */
+    val startMs: Long? = null,
+    val endMs: Long? = null,
+    /** Video OCR: number of frames fused / read for this event. */
+    val frames: Int = 0,
 )
 
 @Serializable
@@ -66,6 +71,7 @@ data class OcrDocument(
     val tags: List<String> = emptyList(),
 ) {
     val fullText: String get() = pages.joinToString("\n\n") { it.text }
+    val isVideo: Boolean get() = "video" in tags
 }
 
 enum class EngineType(val label: String, val description: String) {

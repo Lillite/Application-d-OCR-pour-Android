@@ -62,6 +62,64 @@ object Fusion {
         return EngineResult(out, "Fusion: $names", results.maxOf { it.timeMs })
     }
 
+    /**
+     * Character-level ROVER: every reading is aligned (edit-distance backtrace) on the medoid reading,
+     * then each character position and each insertion slot is decided by weighted vote.
+     * Random OCR errors (noise, compression) differ between frames/scales and cancel out.
+     */
+    fun consensus(readings: List<Pair<String, Float>>): String {
+        val rs = readings.filter { it.first.isNotBlank() }
+        if (rs.isEmpty()) return ""
+        if (rs.size <= 2) return rs.maxBy { it.second }.first
+        val medoid = rs.minBy { r -> rs.sumOf { o -> (levenshtein(r.first, o.first) * o.second).toDouble() } }.first
+        val n = medoid.length
+        val charVotes = Array(n) { HashMap<String, Float>() }
+        val insVotes = Array(n + 1) { HashMap<String, Float>() }
+        for ((text, w) in rs) {
+            val ops = align(medoid, text)
+            val ins = Array(n + 1) { StringBuilder() }
+            val sub = arrayOfNulls<String>(n)
+            for (op in ops) when (op.kind) {
+                'M', 'S' -> sub[op.i] = op.c.toString()
+                'D' -> sub[op.i] = ""
+                'I' -> ins[op.i].append(op.c)
+            }
+            for (i in 0 until n) charVotes[i].merge(sub[i] ?: "", w, Float::plus)
+            for (i in 0..n) insVotes[i].merge(ins[i].toString(), w, Float::plus)
+        }
+        val sb = StringBuilder()
+        for (i in 0..n) {
+            sb.append(insVotes[i].maxBy { it.value }.key)
+            if (i < n) sb.append(charVotes[i].maxBy { it.value }.key)
+        }
+        return sb.toString().replace(Regex(" {2,}"), " ").trim()
+    }
+
+    private class Op(val kind: Char, val i: Int, val c: Char)
+
+    /** Alignment of [b] onto [a]: M/S at a-position i, D (a[i] missing in b), I (char inserted before a[i]). */
+    private fun align(a: String, b: String): List<Op> {
+        val d = Array(a.length + 1) { IntArray(b.length + 1) }
+        for (i in 0..a.length) d[i][0] = i
+        for (j in 0..b.length) d[0][j] = j
+        for (i in 1..a.length) for (j in 1..b.length) {
+            d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+        }
+        val ops = ArrayList<Op>()
+        var i = a.length; var j = b.length
+        while (i > 0 || j > 0) {
+            if (i > 0 && j > 0 && d[i][j] == d[i - 1][j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1) {
+                ops += Op(if (a[i - 1] == b[j - 1]) 'M' else 'S', i - 1, b[j - 1]); i--; j--
+            } else if (i > 0 && d[i][j] == d[i - 1][j] + 1) {
+                ops += Op('D', i - 1, ' '); i--
+            } else {
+                ops += Op('I', i, b[j - 1]); j--
+            }
+        }
+        // insertions were collected right-to-left
+        return ops.reversed()
+    }
+
     private fun overlap(a: RectF, b: RectF): Boolean {
         val ix = min(a.right, b.right) - max(a.left, b.left)
         val iy = min(a.bottom, b.bottom) - max(a.top, b.top)

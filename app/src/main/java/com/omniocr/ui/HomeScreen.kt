@@ -41,7 +41,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: MainViewModel, onCamera: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit, onOpen: (String) -> Unit) {
+fun HomeScreen(vm: MainViewModel, onCamera: () -> Unit, onVideo: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit, onOpen: (String) -> Unit) {
     val ctx = LocalContext.current
     val s by vm.settings.collectAsStateWithLifecycle()
     val docs by vm.history.docs.collectAsStateWithLifecycle()
@@ -102,6 +102,20 @@ fun HomeScreen(vm: MainViewModel, onCamera: () -> Unit, onHistory: () -> Unit, o
                     }
                     BigAction(Icons.Default.PictureAsPdf, "PDF / fichiers", "PDF scannés, images", Modifier.weight(1f)) {
                         pickFiles.launch(arrayOf("application/pdf", "image/*"))
+                    }
+                }
+            }
+            item {
+                Card(onClick = onVideo, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Movie, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.tertiary)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Vidéo → sous-titres (.SRT)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Vieilles émissions, VHS, génériques, écrans d'ordinateur : débruitage multi-images",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

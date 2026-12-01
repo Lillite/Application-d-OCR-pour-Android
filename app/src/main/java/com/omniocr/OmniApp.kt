@@ -26,6 +26,13 @@ class OmniApp : Application() {
         exporter = Exporter(this, history)
     }
 
+    @Volatile private var lex: List<com.omniocr.ocr.Lexicon>? = null
+
+    /** FR + EN word lists (OpenSubtitles frequencies), loaded once. */
+    fun lexicons(): List<com.omniocr.ocr.Lexicon> = lex ?: synchronized(this) {
+        lex ?: listOf("fr", "en").map { l -> assets.open("dict/$l.txt").use { com.omniocr.ocr.Lexicon.load(l, it) } }.also { lex = it }
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         @Suppress("DEPRECATION")
