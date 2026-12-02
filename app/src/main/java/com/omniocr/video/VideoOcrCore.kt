@@ -222,7 +222,9 @@ class VideoOcrCore(
     private class Reading(val result: EngineResult, val text: String, val confidence: Float, val image: Mat?)
 
     private suspend fun read(roi: Mat, scale: Float = opts.upscale): Reading {
-        val enhanced = enhance(roi, scale)
+        // never enlarge beyond ~4000 px wide: bigger images bring nothing to the OCR and can exhaust the memory
+        val safeScale = min(scale, MAX_OCR_WIDTH / roi.cols().coerceAtLeast(1)).coerceAtLeast(min(scale, 1f))
+        val enhanced = enhance(roi, safeScale)
         val result = ocr(enhanced)
         val laid = Layout.analyze(result.lines)
         val text = clean(laid.text)
@@ -414,6 +416,7 @@ class VideoOcrCore(
         .joinToString("\n").trim()
 
     companion object {
+        private const val MAX_OCR_WIDTH = 4000f
         fun fmt(ms: Long): String = "%d:%02d:%02d".format(ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60)
     }
 }

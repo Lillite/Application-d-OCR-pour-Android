@@ -2,6 +2,7 @@ package com.omniocr.video
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.ImageFormat
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -9,10 +10,12 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.omniocr.CrashLog
 import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
+import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 
 /**
@@ -72,6 +75,10 @@ class MediaCodecFrameSource(context: Context, uri: Uri) : FrameSource, AutoClose
     }
 
     private fun toBgr(img: Image): Mat {
+        if (img.format != ImageFormat.YUV_420_888 || img.planes[0].pixelStride != 1) {
+            val f = img.format; img.close()
+            throw IllegalStateException("Format d'image non pris en charge ($f, vidéo 10 bits ?)")
+        }
         val crop = img.cropRect
         val w = crop.width() and 1.inv(); val h = crop.height() and 1.inv()
         val i420 = ByteArray(w * h * 3 / 2)
@@ -94,12 +101,13 @@ class MediaCodecFrameSource(context: Context, uri: Uri) : FrameSource, AutoClose
         img.close()
         val yuv = Mat(h * 3 / 2, w, CvType.CV_8UC1); yuv.put(0, 0, i420)
         val bgr = Mat(); Imgproc.cvtColor(yuv, bgr, Imgproc.COLOR_YUV2BGR_I420); yuv.release()
-        when (rotation) {
-            90 -> Core.rotate(bgr, bgr, Core.ROTATE_90_CLOCKWISE)
-            180 -> Core.rotate(bgr, bgr, Core.ROTATE_180)
-            270 -> Core.rotate(bgr, bgr, Core.ROTATE_90_COUNTERCLOCKWISE)
+        val code = when (rotation) {
+            90 -> Core.ROTATE_90_CLOCKWISE; 180 -> Core.ROTATE_180; 270 -> Core.ROTATE_90_COUNTERCLOCKWISE
+            else -> return bgr
         }
-        return bgr
+        // never in place: a 90° rotation of a non-square image cannot be done in its own buffer
+        val out = Mat(); Core.rotate(bgr, out, code); bgr.release()
+        return out
     }
 
     override fun close() {
@@ -114,7 +122,7 @@ class RetrieverFrameSource(context: Context, uri: Uri) : FrameSource, AutoClosea
 
     override fun frameAt(ms: Long): Mat? {
         val bmp = mmr.getFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST) ?: return null
-        return bitmapToBgr(bmp).also { bmp.recycle() }
+        return bitmapToBgr(bmp).also { bmp.recycle() }.limitWidth()
     }
 
     override fun close() = mmr.release()
@@ -123,13 +131,14 @@ class RetrieverFrameSource(context: Context, uri: Uri) : FrameSource, AutoClosea
         fun bitmapToBgr(bmp: Bitmap): Mat {
             val b = if (bmp.config == Bitmap.Config.ARGB_8888) bmp else bmp.copy(Bitmap.Config.ARGB_8888, false)
             val m = Mat(); Utils.bitmapToMat(b, m); Imgproc.cvtColor(m, m, Imgproc.COLOR_RGBA2BGR)
+            if (b !== bmp) b.recycle()
             return m
         }
 
         /** Single preview frame (for the setup screen). */
         private fun <T> withRetriever(context: Context, uri: Uri, block: (MediaMetadataRetriever) -> T): T? {
             val m = MediaMetadataRetriever()
-            return try { m.setDataSource(context, uri); block(m) } catch (e: Exception) { null } finally { runCatching { m.release() } }
+            return try { m.setDataSource(context, uri); block(m) } catch (e: Throwable) { null } finally { runCatching { m.release() } }
         }
 
         fun preview(context: Context, uri: Uri, ms: Long): Bitmap? =
@@ -140,28 +149,70 @@ class RetrieverFrameSource(context: Context, uri: Uri) : FrameSource, AutoClosea
     }
 }
 
-/** Hardware sequential decoding, silently switching to MediaMetadataRetriever if anything goes wrong. */
+/** Shrinks frames wider than Full HD (4K sources would otherwise exhaust the memory). */
+internal fun Mat.limitWidth(maxWidth: Int = FfmpegFrameSource.MAX_WIDTH): Mat {
+    if (cols() <= maxWidth) return this
+    val out = Mat()
+    Imgproc.resize(this, out, Size(maxWidth.toDouble(), (rows().toLong() * maxWidth / cols()).toDouble()), 0.0, 0.0, Imgproc.INTER_AREA)
+    release()
+    return out
+}
+
+/**
+ * Tries, in order: FFmpeg (every format, incl. old AVI and 10-bit MKV), hardware MediaCodec,
+ * then MediaMetadataRetriever. A decoder that fails is dropped and the next one takes over.
+ */
 class SafeFrameSource(private val context: Context, private val uri: Uri) : FrameSource, AutoCloseable {
-    private var primary: FrameSource? = runCatching { MediaCodecFrameSource(context, uri) }.getOrNull()
-    private var fallback: RetrieverFrameSource? = null
-    override val durationMs: Long = primary?.durationMs?.takeIf { it > 0 } ?: RetrieverFrameSource.durationMs(context, uri)
+    private val sources = ArrayList<() -> FrameSource>().apply {
+        add { FfmpegFrameSource(context, uri) }
+        add { MediaCodecFrameSource(context, uri) }
+        add { RetrieverFrameSource(context, uri) }
+    }
+    private var current: FrameSource? = null
+    /** Name of the decoder in use (for error reports). */
+    var decoderName: String = "aucun"; private set
+
+    private fun next(): FrameSource? {
+        (current as? AutoCloseable)?.let { runCatching { it.close() } }
+        current = null
+        while (sources.isNotEmpty()) {
+            val make = sources.removeAt(0)
+            val s = try { make() } catch (t: Throwable) { CrashLog.note("Décodeur indisponible : $t"); null }
+            if (s != null) { current = s; decoderName = s.javaClass.simpleName; CrashLog.note("Décodeur : $decoderName"); return s }
+        }
+        return null
+    }
+
+    init { next() }
+
+    override val durationMs: Long = current?.durationMs?.takeIf { it > 0 } ?: VideoProbe.durationMs(context, uri)
 
     override fun frameAt(ms: Long): Mat? {
-        primary?.let { p ->
+        while (true) {
+            val s = current ?: return null
             try {
-                val m = p.frameAt(ms)
-                if (m != null || ms < durationMs - 1000) return m
-            } catch (e: Exception) {
-                (p as? AutoCloseable)?.let { runCatching { it.close() } }
-                primary = null
+                val m = s.frameAt(ms)?.limitWidth()
+                // A decoder that gives nothing long before the end is broken: try the next one
+                if (m != null || durationMs <= 0 || ms >= durationMs - 1000 || sources.isEmpty()) return m
+                CrashLog.note("$decoderName ne donne aucune image à ${ms} ms")
+            } catch (t: Throwable) {
+                CrashLog.note("$decoderName a échoué à ${ms} ms : $t")
             }
+            next()
         }
-        val f = fallback ?: RetrieverFrameSource(context, uri).also { fallback = it }
-        return f.frameAt(ms)
     }
 
     override fun close() {
-        (primary as? AutoCloseable)?.let { runCatching { it.close() } }
-        fallback?.let { runCatching { it.close() } }
+        (current as? AutoCloseable)?.let { runCatching { it.close() } }
+        current = null
     }
+}
+
+/** Duration and preview frame for the setup screen: Android first (fast), FFmpeg if Android can't read the file. */
+object VideoProbe {
+    fun durationMs(context: Context, uri: Uri): Long =
+        RetrieverFrameSource.durationMs(context, uri).takeIf { it > 0 } ?: FfmpegFrameSource.durationMs(context, uri)
+
+    fun preview(context: Context, uri: Uri, ms: Long): Bitmap? =
+        RetrieverFrameSource.preview(context, uri, ms) ?: FfmpegFrameSource.preview(context, uri, ms)
 }

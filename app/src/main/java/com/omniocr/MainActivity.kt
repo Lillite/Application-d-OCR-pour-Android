@@ -17,6 +17,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.omniocr.ui.CameraScreen
+import com.omniocr.ui.CrashReportDialog
 import com.omniocr.ui.HistoryScreen
 import com.omniocr.ui.HomeScreen
 import com.omniocr.ui.JobOverlay
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 JobOverlay(vm)
+                CrashReportDialog()
             }
         }
     }

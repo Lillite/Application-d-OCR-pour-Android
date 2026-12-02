@@ -16,15 +16,22 @@ android {
         applicationId = "com.omniocr"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
         // OnePlus 15 (Snapdragon 8 Elite Gen 5) = arm64-v8a only → much smaller APK.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     signingConfigs {
-        // Debug keystore is fine for side-loading; replace with your own key for distribution.
-        getByName("debug")
+        // Stable key from the CI secrets (same signature on every build → updates install over the
+        // previous version). Without it, the runner's random debug key is used.
+        val ks = System.getenv("OMNIOCR_KEYSTORE_FILE")
+        if (!ks.isNullOrBlank() && file(ks).exists()) create("stable") {
+            storeFile = file(ks)
+            storePassword = System.getenv("OMNIOCR_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("OMNIOCR_KEY_ALIAS") ?: "omniocr"
+            keyPassword = System.getenv("OMNIOCR_KEYSTORE_PASSWORD")
+        }
     }
 
     buildTypes {
@@ -32,7 +39,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("stable") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -47,12 +54,19 @@ android {
     androidResources { noCompress += listOf("onnx", "traineddata") }
 
     packaging {
-        jniLibs { useLegacyPackaging = false }
+        jniLibs {
+            useLegacyPackaging = false
+            // bytedeco ships the ffmpeg/ffprobe command-line programs in lib/<abi>/: they are not
+            // libraries, get compressed, and make the installer reject the APK. Not needed.
+            excludes += listOf("lib/*/ffmpeg", "lib/*/ffprobe")
+        }
         resources {
             excludes += listOf(
                 "META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/LICENSE*",
                 "META-INF/NOTICE*", "META-INF/INDEX.LIST", "META-INF/*.kotlin_module",
-                "META-INF/versions/9/previous-compilation-data.bin", "META-INF/native-image/**"
+                "META-INF/versions/9/previous-compilation-data.bin", "META-INF/native-image/**",
+                // bytedeco's ffmpeg/ffprobe programs (see jniLibs above), also packaged as Java resources
+                "lib/*/ffmpeg", "lib/*/ffprobe",
             )
         }
     }
@@ -102,6 +116,12 @@ dependencies {
     implementation("cz.adaptech.tesseract4android:tesseract4android-openmp:4.9.0")
     // OpenCV for image pre-processing / geometry
     implementation("org.opencv:opencv:4.12.0")
+    // FFmpeg (video decoding of every format: old AVI DivX/Xvid, 10-bit MKV, WMV…), arm64 only
+    val ffmpeg = "8.1.2-1.5.14"
+    implementation("org.bytedeco:ffmpeg:$ffmpeg")
+    implementation("org.bytedeco:ffmpeg:$ffmpeg:android-arm64")
+    implementation("org.bytedeco:javacpp:1.5.14")
+    implementation("org.bytedeco:javacpp:1.5.14:android-arm64")
 
     // Claude Vision (optional, cloud)
     implementation("com.anthropic:anthropic-java:3.3.0")

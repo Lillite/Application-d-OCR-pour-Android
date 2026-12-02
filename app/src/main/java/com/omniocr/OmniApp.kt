@@ -18,6 +18,7 @@ class OmniApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         OpenCVLoader.initLocal()
         settings = SettingsRepository(this)
         models = ModelManager(this)

@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.omniocr.MainViewModel
 import com.omniocr.ocr.EngineType
-import com.omniocr.video.RetrieverFrameSource
+import com.omniocr.video.VideoProbe
 import com.omniocr.video.Roi
 import com.omniocr.video.VideoJobState
 import com.omniocr.video.VideoJobs
@@ -73,19 +73,22 @@ fun VideoScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (String) -> Unit)
     var invert by remember { mutableIntStateOf(0) }
     var engine by remember { mutableStateOf(EngineType.AUTO) }
     var duration by remember { mutableLongStateOf(0L) }
+    var probing by remember { mutableStateOf(false) }
     var range by remember { mutableStateOf(0f..1f) }
     var previewAt by remember { mutableFloatStateOf(0.1f) }
     val roi = preset.roi ?: custom
 
     LaunchedEffect(uri) {
         val u = uri ?: return@LaunchedEffect
-        duration = withContext(Dispatchers.IO) { RetrieverFrameSource.durationMs(ctx, u) }
+        probing = true; duration = 0L
+        duration = withContext(Dispatchers.IO) { VideoProbe.durationMs(ctx, u) }
+        probing = false
         range = 0f..1f
     }
     val preview by produceState<android.graphics.Bitmap?>(null, uri, previewAt, duration) {
         val u = uri
         value = if (u == null || duration == 0L) null
-        else withContext(Dispatchers.IO) { RetrieverFrameSource.preview(ctx, u, (previewAt * duration).toLong()) }
+        else withContext(Dispatchers.IO) { VideoProbe.preview(ctx, u, (previewAt * duration).toLong()) }
     }
 
     Scaffold(topBar = {
@@ -132,10 +135,28 @@ fun VideoScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (String) -> Unit)
                 "effacer le bruit, lues à plusieurs échelles, et les lectures votent caractère par caractère.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-            Button(onClick = { pick.launch(arrayOf("video/*")) }, modifier = Modifier.fillMaxWidth()) {
+            // Old AVI / MKV files are often labelled "application/octet-stream" (or x-msvideo, x-matroska)
+            // by the file manager: without these types they would not even be listed.
+            Button(onClick = { pick.launch(VIDEO_TYPES) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.VideoLibrary, null); Spacer(Modifier.width(8.dp)); Text(if (uri == null) "Choisir une vidéo" else "Changer de vidéo")
             }
+            TextButton(onClick = { pick.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Ma vidéo n'apparaît pas ? Afficher tous les fichiers")
+            }
             val u = uri ?: return@Column
+            if (probing) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Lecture du fichier…")
+                }
+                return@Column
+            }
+            if (duration <= 0L) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                    Text("Impossible de lire cette vidéo : le fichier est peut-être abîmé, incomplet, ou ce n'est pas une vidéo.",
+                        Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer)
+                }
+                return@Column
+            }
 
             // ---------------- preview + ROI
             Box(Modifier.fillMaxWidth().aspectRatio(preview?.let { it.width.toFloat() / it.height } ?: (4f / 3f))) {
@@ -228,3 +249,8 @@ private fun SwitchRow(label: String, value: Boolean, onChange: (Boolean) -> Unit
         Switch(value, onChange)
     }
 }
+
+private val VIDEO_TYPES = arrayOf(
+    "video/*", "application/octet-stream", "application/x-matroska", "application/x-msvideo",
+    "application/x-troff-msvideo", "application/vnd.rn-realmedia", "application/mp4", "application/ogg",
+)
