@@ -27,7 +27,22 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Stable signing key (repository secrets OMNIOCR_KEYSTORE_BASE64 + OMNIOCR_KEYSTORE_PASSWORD):
+      # every APK then has the same signature and installs over the previous one.
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.OMNIOCR_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/omniocr.jks"
+            echo "OMNIOCR_KEYSTORE_FILE=$RUNNER_TEMP/omniocr.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No OMNIOCR_KEYSTORE_BASE64 secret: APK signed with a random debug key (cannot update the previous install)."
+          fi
+
       - name: Build release APK (downloads the bundled PP-OCRv5 models first)
+        env:
+          OMNIOCR_KEYSTORE_PASSWORD: ${{ secrets.OMNIOCR_KEYSTORE_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Rename APK

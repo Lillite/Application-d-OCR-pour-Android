@@ -23,8 +23,15 @@ android {
     }
 
     signingConfigs {
-        // Debug keystore is fine for side-loading; replace with your own key for distribution.
-        getByName("debug")
+        // Stable key from the CI secrets (same signature on every build → updates install over the
+        // previous version). Without it, the runner's random debug key is used.
+        val ks = System.getenv("OMNIOCR_KEYSTORE_FILE")
+        if (!ks.isNullOrBlank() && file(ks).exists()) create("stable") {
+            storeFile = file(ks)
+            storePassword = System.getenv("OMNIOCR_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("OMNIOCR_KEY_ALIAS") ?: "omniocr"
+            keyPassword = System.getenv("OMNIOCR_KEYSTORE_PASSWORD")
+        }
     }
 
     buildTypes {
@@ -32,7 +39,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("stable") ?: signingConfigs.getByName("debug")
         }
     }
 
