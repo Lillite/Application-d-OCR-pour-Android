@@ -69,6 +69,15 @@ Conseil : sur une source très bruitée, ciblez la zone (« Sous-titres ») plut
   grec, thaï, tamoul, télougou, modèles « server ») et langues Tesseract (fast/best) téléchargés à la demande.
 - Material You (couleurs dynamiques), thème clair/sombre.
 
+## Télécharger
+
+L'APK est compilé automatiquement par GitHub Actions :
+- onglet **Releases** du dépôt : une version publiée pour chaque tag `v*` ;
+- ou onglet **Actions** → dernier build réussi → artefact `OmniOCR-x.y.z`.
+
+Pour publier une nouvelle version : changer `versionName` dans `app/build.gradle.kts`, puis
+`git tag v1.2.0 && git push origin v1.2.0`.
+
 ## Compiler
 
 Prérequis : JDK 17+, Android SDK (platform 36). Les modèles PP-OCRv5 inclus (~30 Mo) sont téléchargés
