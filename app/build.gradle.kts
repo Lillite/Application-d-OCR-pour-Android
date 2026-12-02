@@ -54,7 +54,12 @@ android {
     androidResources { noCompress += listOf("onnx", "traineddata") }
 
     packaging {
-        jniLibs { useLegacyPackaging = false }
+        jniLibs {
+            useLegacyPackaging = false
+            // bytedeco ships the ffmpeg/ffprobe command-line programs in lib/<abi>/: they are not
+            // libraries, get compressed, and make the installer reject the APK. Not needed.
+            excludes += listOf("lib/*/ffmpeg", "lib/*/ffprobe")
+        }
         resources {
             excludes += listOf(
                 "META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/LICENSE*",
