@@ -6,3 +6,5 @@ local.properties
 .kotlin/
 /app/src/main/assets/models/*.onnx
 *.apk
+*.zip
+*.bundle
