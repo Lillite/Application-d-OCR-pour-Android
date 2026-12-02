@@ -72,11 +72,11 @@ Conseil : sur une source très bruitée, ciblez la zone (« Sous-titres ») plut
 ## Télécharger
 
 L'APK est compilé automatiquement par GitHub Actions :
-- onglet **Releases** du dépôt : une version publiée pour chaque tag `v*` ;
+- onglet **Releases** du dépôt : une Release `v<version>` par version de l'app ;
 - ou onglet **Actions** → dernier build réussi → artefact `OmniOCR-x.y.z`.
 
-Pour publier une nouvelle version : changer `versionName` dans `app/build.gradle.kts`, puis
-`git tag v1.2.0 && git push origin v1.2.0`.
+Pour publier une nouvelle version : changer `versionName` (et `versionCode`) dans
+`app/build.gradle.kts` puis pousser sur `main` — le tag et la Release sont créés automatiquement.
 
 ## Compiler
 

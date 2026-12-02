@@ -39,10 +39,15 @@ jobs:
           name: OmniOCR-${{ env.VERSION }}
           path: OmniOCR-*.apk
 
+      # One release per app version: pushing to main with a new versionName (app/build.gradle.kts)
+      # creates tag v<versionName> + release; later pushes with the same version refresh its APK.
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: OmniOCR ${{ env.VERSION }}
           files: OmniOCR-*.apk
           prerelease: true
           generate_release_notes: true
