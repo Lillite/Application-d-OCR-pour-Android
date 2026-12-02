@@ -2,6 +2,7 @@
 -keep class ai.onnxruntime.** { *; }
 -keep class com.googlecode.tesseract.** { *; }
 -keep class org.opencv.** { *; }
+-keep class org.bytedeco.** { *; }
 
 # Anthropic SDK (Jackson + Kotlin reflection)
 -keep class com.anthropic.** { *; }

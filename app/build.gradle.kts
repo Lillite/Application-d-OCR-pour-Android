@@ -16,8 +16,8 @@ android {
         applicationId = "com.omniocr"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
         // OnePlus 15 (Snapdragon 8 Elite Gen 5) = arm64-v8a only → much smaller APK.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -102,6 +102,12 @@ dependencies {
     implementation("cz.adaptech.tesseract4android:tesseract4android-openmp:4.9.0")
     // OpenCV for image pre-processing / geometry
     implementation("org.opencv:opencv:4.12.0")
+    // FFmpeg (video decoding of every format: old AVI DivX/Xvid, 10-bit MKV, WMV…), arm64 only
+    val ffmpeg = "8.1.2-1.5.14"
+    implementation("org.bytedeco:ffmpeg:$ffmpeg")
+    implementation("org.bytedeco:ffmpeg:$ffmpeg:android-arm64")
+    implementation("org.bytedeco:javacpp:1.5.14")
+    implementation("org.bytedeco:javacpp:1.5.14:android-arm64")
 
     // Claude Vision (optional, cloud)
     implementation("com.anthropic:anthropic-java:3.3.0")

@@ -16,6 +16,7 @@ import android.os.PowerManager
 import android.provider.OpenableColumns
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import com.omniocr.CrashLog
 import com.omniocr.MainActivity
 import com.omniocr.OmniApp
 import com.omniocr.R
@@ -105,6 +106,7 @@ class VideoOcrService : Service() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 VideoJobs._state.value = VideoJobState.Idle
             } catch (e: Throwable) {
+                CrashLog.note("Échec : $e")
                 VideoJobs._state.value = VideoJobState.Failed(e.message ?: e.toString())
                 notifyDone("Échec de l'analyse : ${e.message}", null)
             } finally {
@@ -120,7 +122,11 @@ class VideoOcrService : Service() {
         val settings: AppSettings = app.settings.current()
         val title = displayName(req.uri) ?: "Vidéo"
         val lexicons = if (req.spellcheck) app.lexicons() else emptyList<Lexicon>()
+        val o = req.options
+        CrashLog.note("Analyse vidéo : « $title » (${contentResolver.getType(req.uri)}), moteur ${req.engine.label}, " +
+            "${o.samplesPerSecond} img/s, ×${o.upscale}, fusion ${o.temporalFusion}, désentrelacer ${o.deinterlace}")
         val source = SafeFrameSource(this, req.uri)
+        CrashLog.note("Durée lue : ${VideoOcrCore.fmt(source.durationMs)}")
         var lastText = ""
         var lastNotif = 0L
         val core = VideoOcrCore(source, req.options, lexicons = lexicons, ocr = { bgr ->
@@ -135,6 +141,7 @@ class VideoOcrService : Service() {
             val now = System.currentTimeMillis()
             if (now - lastNotif > 1500) {
                 lastNotif = now
+                CrashLog.note("Position $pos · $events textes · ${source.decoderName}")
                 getSystemService(NotificationManager::class.java)
                     .notify(NOTIF_ID, notification("$pos · $events textes — $lastText", (p * 100).toInt(), false))
             }
