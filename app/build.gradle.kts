@@ -64,7 +64,9 @@ android {
             excludes += listOf(
                 "META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/LICENSE*",
                 "META-INF/NOTICE*", "META-INF/INDEX.LIST", "META-INF/*.kotlin_module",
-                "META-INF/versions/9/previous-compilation-data.bin", "META-INF/native-image/**"
+                "META-INF/versions/9/previous-compilation-data.bin", "META-INF/native-image/**",
+                // bytedeco's ffmpeg/ffprobe programs (see jniLibs above), also packaged as Java resources
+                "lib/*/ffmpeg", "lib/*/ffprobe",
             )
         }
     }
